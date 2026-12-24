@@ -1,0 +1,73 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["Wyatt Au <wyatt_au@protonmail.com>"]
+repository = "https://github.com/WyattAu/x402-gate"
+
+# Estate tier-a lint posture: deny the panic family; money-path crates take
+# pedantic seriously (T3 discipline, DESIGN.md §6).
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+module_name_repetitions = "allow"
+multiple_crate_versions = "allow"
+
+[workspace.dependencies]
+# Estate release pins — crates.io only, no git/path deps (estate convention).
+decimal-money = "2.0.0"
+double-entry = "=0.1.2"
+idempotency-kit = { version = "1.0.1", default-features = false, features = [
+    "memory",
+] }
+estate-data-kit = "0.1.0"
+axum-stack = "1.0.0"
+rust_decimal = { version = "1", default-features = false }
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+base64 = "0.22"
+blake3 = { version = "1", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+
+# Feature-gated (never compiled into test binaries):
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "rustls-tls",
+] }
+redis = { version = "0.27", default-features = false, features = [
+    "tokio-comp",
+    "connection-manager",
+] }
+
+# Dev/test
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1

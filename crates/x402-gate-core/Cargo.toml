@@ -1,0 +1,52 @@
+[package]
+name = "x402-gate-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Pure x402 paid-endpoint core: catalog, 402 flow, facilitator trait, settle-before-serve ordering, idempotent revenue posting"
+keywords = ["x402", "payments", "usdc", "ledger", "accounting"]
+categories = ["finance"]
+
+[dependencies]
+decimal-money = { workspace = true }
+double-entry = { workspace = true }
+idempotency-kit = { workspace = true }
+estate-data-kit = { workspace = true }
+
+rust_decimal = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+base64 = { workspace = true }
+blake3 = { workspace = true }
+chrono = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+
+# Roundhouse Base mainnet facilitator (REQ-3). Non-default: tests and CI run
+# the MockFacilitator only; this never compiles into test binaries.
+reqwest = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+
+[features]
+default = []
+roundhouse = ["dep:reqwest"]
+redis = ["idempotency-kit/redis"]
+# NOTE (ADR-0004): the ledger-pg sink is intentionally absent. crates.io
+# ledger-pg 0.2.2 pins double-entry =0.1.1 (no ProductTag); cargo cannot hold
+# 0.1.1 and 0.1.2 in one graph. The product-dimension-preserving PgLedger is
+# on ledger-pg main as 0.2.3, unpublished. Unblock: pin ledger-pg@0.2.3 and
+# restore crates/x402-gate-core/src/pg.rs (git history, ADR-0004).
+
+[lints]
+workspace = true
+
+# The money/settlement modules deny floats outright (REQ-1): no f64/f32 type
+# may appear in a money path. Directory-scoped clippy config (src/currency-money/
+# carries its own clippy.toml) — the nearest clippy.toml wins per file.

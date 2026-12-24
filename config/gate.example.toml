@@ -1,0 +1,29 @@
+# x402-gate settings (copy to gate.toml on services01).
+# Secrets are key-file NAMES under keys_dir — never inlined here (REQ-9).
+
+listen_addr = "0.0.0.0:8080"
+catalog_path = "state/catalog.json"
+state_dir = "state"
+report_dir = "report"
+artifact_root = "artifacts"
+
+# Key files (0600) under this dir: receiver-address, facilitator-credential,
+# pg-dsn, redis-url. Missing receiver-address refuses startup.
+# keys_dir defaults to ~/.config/opencode/keys/x402-gate
+# keys_dir = "/etc/x402-gate/keys"
+
+# Roundhouse Base mainnet facilitator (discovery URL).
+facilitator_url = "https://roundhouse.example/x402"
+
+# USDC (native) on Base mainnet.
+usdc_asset = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+
+# ledger-pg tenant.
+tenant = "x402gate"
+
+# Settlement replay window.
+idempotency_ttl_secs = 86400
+
+[limits]
+per_minute = 30
+per_day = 500

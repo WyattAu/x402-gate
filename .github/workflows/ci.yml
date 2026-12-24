@@ -1,0 +1,24 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # CI-CORE C1: the estate's shared gate matrix; inline fmt/clippy/test
+    # duplicates live in the kit, not here. Tier b: coverage >= 80%.
+    uses: WyattAu/engineering-standards/.github/workflows/rust-kit.yml@kit-v1
+    with:
+      tier: b
+      # The binary's process surface (arg parsing, env wiring) is excluded
+      # from the line-coverage gate per the template's process-surface ADR
+      # pattern; library code carries the gate.
+      coverage-ignore-regex: "crates/x402-gate/src/main.rs"

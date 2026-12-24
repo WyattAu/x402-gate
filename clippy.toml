@@ -1,0 +1,8 @@
+# Estate tier-a lint posture with money-path realities: the pipeline's
+# settle-post-serve step is intentionally one auditable function (REQ-5's
+# ordering reads top to bottom), so its line budget is relaxed here once,
+# visibly — not scattered through #[allow]s.
+cognitive-complexity-threshold = 25
+too-many-arguments-threshold = 12
+too-many-lines-threshold = 150
+type-complexity-threshold = 350

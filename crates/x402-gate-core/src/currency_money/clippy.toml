@@ -1,0 +1,12 @@
+# Money-path lint tightening (REQ-1, T3 discipline): no floats in the
+# settlement/pricing modules. This file scopes to src/currency-money/ only.
+disallowed-types = [
+    { path = "f64", reason = "no floats in the money path (x402 REQ-1): fixed-point only, via decimal-money/rust_decimal" },
+    { path = "f32", reason = "no floats in the money path (x402 REQ-1): fixed-point only, via decimal-money/rust_decimal" },
+]
+disallowed-methods = [
+    { path = "decimal_money::CurrencyAmount::to_f64", reason = "money must never cross into floating point (x402 REQ-1)" },
+]
+cognitive-complexity-threshold = 25
+too-many-arguments-threshold = 10
+type-complexity-threshold = 350

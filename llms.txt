@@ -1,0 +1,23 @@
+# x402-gate
+
+> x402-gate: paid per-call USDC endpoints for estate S1 artifacts, settled
+> into the estate ledger.
+
+Part of the WyattAu estate: T3 money-path service (settle-before-serve).
+
+## Docs
+
+- [README](https://github.com/WyattAu/x402-gate/blob/main/README.md): verdict, layout, commands, REQ status
+- [AGENTS](https://github.com/WyattAu/x402-gate/blob/main/AGENTS.md): instructions for AI agents
+- [REQUIREMENTS](https://github.com/WyattAu/x402-gate/blob/main/REQUIREMENTS.md): REQ-1..12 oracle traceability
+- [ADR-0001](https://github.com/WyattAu/x402-gate/blob/main/docs/adr/0001-standalone-repo.md): standalone repo, not estate-workers
+- [ADR-0002](https://github.com/WyattAu/x402-gate/blob/main/docs/adr/0002-roundhouse-facilitator-behind-trait.md): facilitator default + trait
+- [ADR-0003](https://github.com/WyattAu/x402-gate/blob/main/docs/adr/0003-synchronous-settle-before-serve.md): no payout queue
+- [ADR-0004](https://github.com/WyattAu/x402-gate/blob/main/docs/adr/0004-usdc-in-double-entry-and-ledger-pg-skew.md): USDC currency + ledger-pg 0.2.3 blocker
+- Build contract: `WyattAu/need-radar` `notes/monetization-pipeline/x402-wrapper.md`
+
+## Crates
+
+- `x402-gate-core`: pure gate logic — catalog, 402 flow, facilitator trait + mock, posting, ordering, idempotency, rate limits, weekly report, key-file config
+- `x402-gate-http`: axum surface — `/catalog`, `/artifact/<id>`, `/healthz`
+- `x402-gate`: binary — `serve`, `verify-chain`, `render-report`

@@ -1,0 +1,38 @@
+[package]
+name = "x402-gate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Paid per-call x402 endpoints for estate S1 artifacts: serve, verify-chain, render-report"
+keywords = ["x402", "payments", "usdc"]
+categories = ["finance"]
+
+[[bin]]
+name = "x402-gate"
+path = "src/main.rs"
+
+[dependencies]
+x402-gate-core = { path = "../x402-gate-core", version = "0.1.0", features = [
+    "roundhouse",
+] }
+x402-gate-http = { path = "../x402-gate-http", version = "0.1.0" }
+
+axum = { workspace = true }
+axum-stack = { workspace = true }
+tokio = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde_json = { workspace = true }
+idempotency-kit = { workspace = true, features = ["redis"] }
+redis = { workspace = true }
+
+[features]
+default = []
+redis = ["x402-gate-core/redis"]
+
+[lints]
+workspace = true

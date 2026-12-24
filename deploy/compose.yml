@@ -1,0 +1,47 @@
+# x402-gate stack — services01 /opt/stacks/x402-gate (fleet convention).
+# Deployment is an OPERATOR STEP; this file is an artifact, never applied by
+# an agent. Routed via traefik on a *.wyattau.com subdomain; the container
+# healthcheck hits /healthz so the fleet watchdog restarts non-green stacks.
+#
+# Secrets: the keys dir is mounted read-only (REQ-9); paths are referenced in
+# gate.toml, contents never committed, never echoed.
+
+services:
+  x402-gate:
+    image: ghcr.io/wyattau/x402-gate:latest
+    container_name: x402-gate
+    restart: unless-stopped
+    command: ["serve", "--config", "/etc/x402-gate/gate.toml"]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.x402-gate.rule=Host(`x402.wyattau.com`)
+      - traefik.http.routers.x402-gate.entrypoints=websecure
+      - traefik.http.routers.x402-gate.tls.certresolver=le
+      - traefik.http.services.x402-gate.loadbalancer.server.port=8080
+    volumes:
+      - ./gate.toml:/etc/x402-gate/gate.toml:ro
+      - ./state:/srv/x402-gate/state
+      - ./report:/srv/x402-gate/report
+      - ./artifacts:/srv/x402-gate/artifacts:ro
+      # 0600 key files: receiver-address, facilitator-credential, redis-url, pg-dsn
+      - /opt/stacks/x402-gate/keys:/etc/x402-gate/keys:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz | grep -q healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - traefik
+
+  # Nightly ledger hash-chain walk (REQ-8): exits non-zero on ChainBreak so
+  # the timer's failure pages the fleet sys-check channel. Wired when the
+  # ledger-pg sink lands (ADR-0004).
+  # x402-gate-verify-chain:
+  #   image: ghcr.io/wyattau/x402-gate:latest
+  #   command: ["verify-chain", "--config", "/etc/x402-gate/gate.toml"]
+  #   profiles: ["timer"]
+
+networks:
+  traefik:
+    external: true

@@ -1,0 +1,6 @@
+/target
+Cargo.lock.bak
+state/
+report/*.md
+*.local.toml
+.env
