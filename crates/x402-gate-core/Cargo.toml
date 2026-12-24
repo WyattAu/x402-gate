@@ -31,18 +31,20 @@ async-trait = { workspace = true }
 # the MockFacilitator only; this never compiles into test binaries.
 reqwest = { workspace = true, optional = true }
 
+# ledger-pg persistence (REQ-8). ledger-pg 0.2.3 pins double-entry =0.1.2 —
+# the same version this crate posts with — so entries cross directly, no
+# bridge. Non-default: unit tests exercise the in-memory sink; PgLedgerSink
+# is compile-checked under --all-features.
+ledger-pg = { workspace = true, optional = true }
+
 [dev-dependencies]
 tokio = { workspace = true }
 
 [features]
 default = []
 roundhouse = ["dep:reqwest"]
+pg = ["dep:ledger-pg"]
 redis = ["idempotency-kit/redis"]
-# NOTE (ADR-0004): the ledger-pg sink is intentionally absent. crates.io
-# ledger-pg 0.2.2 pins double-entry =0.1.1 (no ProductTag); cargo cannot hold
-# 0.1.1 and 0.1.2 in one graph. The product-dimension-preserving PgLedger is
-# on ledger-pg main as 0.2.3, unpublished. Unblock: pin ledger-pg@0.2.3 and
-# restore crates/x402-gate-core/src/pg.rs (git history, ADR-0004).
 
 [lints]
 workspace = true

@@ -5,12 +5,11 @@ settled into the estate ledger, one balanced posting per paid call.
 
 **Verdict:** implements the build contract at
 `need-radar/notes/monetization-pipeline/x402-wrapper.md` (spec R5),
-REQ-1..REQ-12. REQ-8's `ledger-pg` sink is **blocked upstream**: crates.io
-`ledger-pg` 0.2.2 pins `double-entry =0.1.1` (no product dimension), the
-0.1.2-compatible `PgLedger` exists only as unpublished 0.2.3 on
-ledger-pg main (ADR-0004). Everything else is in-tree, clippy `-D warnings`
-clean at all features, and proven by oracle tests — no live network, no real
-facilitator, no database in any test.
+REQ-1..REQ-12 — all twelve, with REQ-8's `ledger-pg` sink wired on
+ledger-pg 0.2.3 (pins `double-entry =0.1.2`, product column persisted).
+Everything is clippy `-D warnings` clean at all features and proven by
+oracle tests — no live network, no real facilitator, no database in any
+test (the REQ-8 live-postgres oracle is the operator's post-deploy run).
 
 ```
 GET /catalog                  → public product list (estate.data-backed)

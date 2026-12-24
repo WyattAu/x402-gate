@@ -1,0 +1,12 @@
+# systemd timer — nightly ledger hash-chain verification (REQ-8).
+
+[Unit]
+Description=Run x402-gate chain verification nightly
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

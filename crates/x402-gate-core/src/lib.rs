@@ -49,6 +49,9 @@ pub mod sink;
 #[cfg(feature = "roundhouse")]
 pub mod facilitator_roundhouse;
 
+#[cfg(feature = "pg")]
+pub mod pg;
+
 pub use catalog::{Catalog, CatalogError, Product, ProductId};
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use config::{GateSettings, KeyFileError, KeysDir, SecretKeyNames, Secrets, SettingsError};
@@ -68,6 +71,9 @@ pub use posting::{HOLDING_ACCOUNT, LEDGER_USDC, draft_settlement_entry, revenue_
 pub use ratelimit::{RateDecision, RateLimiter, RateLimits};
 pub use report::{IsoWeek, WeekStats, WeeklyError, WeeklySettlements};
 pub use sink::{ChartClass, InMemoryLedger, LedgerSink, SinkError};
+
+#[cfg(feature = "pg")]
+pub use pg::PgLedgerSink;
 
 /// The product preview field a catalog entry may carry; catalogs are public,
 /// so previews are the marketing surface, not a free sample (REQ-10).

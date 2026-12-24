@@ -1,6 +1,7 @@
 # ADR-0004: USDC in double-entry, and the ledger-pg version skew
 
-Status: accepted (2026-12-24); part **blocked** on an upstream release
+Status: accepted (2026-12-24); **resolved** (2026-12-24): ledger-pg 0.2.3
+published, the pg sink is wired.
 
 ## Context
 
@@ -31,26 +32,27 @@ Two version realities shaped the posting layer:
 - **Persistence (REQ-8)**: the `LedgerSink` trait carries the contract
   (post with bounded read-modify-post retry on version conflict — 8
   attempts — then `SinkError::Conflict`; balance; ensure_account). The
-  in-memory sink wraps `double_entry::Ledger` for tests and dry-runs.
-  **The `ledger-pg` sink is deliberately absent** until upstream publishes;
-  `verify-chain` refuses with the unblock condition instead of duplicating
-  ledger-pg's hash-chain logic against its schema.
+  in-memory sink wraps `double_entry::Ledger` for tests and dry-runs;
+  `pg::PgLedgerSink` wraps `ledger-pg`'s `PgLedger` for production.
 
-## Blocked (exact unblock condition)
+## Resolution (2026-12-24)
 
-`ledger-pg 0.2.3` publishing to crates.io (it is on ledger-pg main,
-commit "feat: persist the product dimension for R3 what-paid"). Then:
+`ledger-pg` **0.2.3 published to crates.io**, pinning `double-entry
+=0.1.2` — the version the gate posts with, so entries cross directly:
+no version bridge, no renamed second dep. Landed:
 
-1. Add `ledger-pg = "0.2.3"` (workspace + core `pg` feature + bin).
-2. Restore `crates/x402-gate-core/src/pg.rs` from this repo's git history
-   (the 0.2.2-era bridge module was written and removed with this ADR; the
-   0.2.3 API needs no version bridge — `PgLedgerSink::new(PgLedger)`,
-   bounded retry on `PgLedgerError::VersionConflict`,
-   `ledger_pg::verify_chain` for the nightly walk).
-3. Wire the bin: pg pool from the `pg-dsn` key file, `verify-chain` exit
-   non-zero on `ChainBreak` (fleet timer pages the sys-check channel).
+- `crates/x402-gate-core/src/pg.rs` — `PgLedgerSink` (bounded
+  `VersionConflict` retry), `sink_error` mapping, pure `chain_verdict`
+  over `ChainVerification` (fixture-tested both verdicts), all under the
+  non-default `pg` feature.
+- `crates/x402-gate/src/main.rs` — `serve` builds the pg sink from the
+  `pg-dsn` key file (`ensure_schema` → `PgLedger::connect`), falling back
+  loudly to in-memory when unset; `verify-chain` walks
+  `ledger_pg::verify_chain` and exits non-zero on `ChainBreak` so the
+  systemd timer pages the fleet sys-check channel
+  (`deploy/x402-gate-verify-chain.{service,timer}` artifacts).
 
-## Alternatives considered
+## What was considered while blocked
 
 - **Drop the product tag, post via ledger-pg 0.2.2 / double-entry 0.1.1** —
   rejected: REQ-6's per-product revenue account is what the weekly

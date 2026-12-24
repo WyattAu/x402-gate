@@ -3,9 +3,7 @@
 //! Subcommands:
 //! - `serve` — run the gate behind traefik (services01 stack, REQ-11).
 //! - `verify-chain` — nightly ledger hash-chain walk; exits non-zero on a
-//!   break (REQ-8). **Blocked on ledger-pg 0.2.3 publishing** (ADR-0004):
-//!   crates.io ledger-pg 0.2.2 pins `double-entry =0.1.1`, which cannot
-//!   coexist with the gate's 0.1.2 postings.
+//!   break (REQ-8) so the systemd timer's failure pages the fleet channel.
 //! - `render-report` — the weekly what-paid markdown (REQ-12).
 //!
 //! Money-path runtime isolation: this binary never runs on a developer
@@ -32,6 +30,7 @@ use x402_gate_core::SystemClock;
 use x402_gate_core::WeeklyRecorder;
 use x402_gate_core::WeeklySettlements;
 use x402_gate_core::facilitator::Facilitator;
+use x402_gate_core::pg::PgLedgerSink;
 
 /// The artifact loader: resolves a product's `artifact_path` under the
 /// settings' artifact root. Runs only after settle+post succeed (REQ-5).
@@ -126,14 +125,28 @@ async fn build_gate(settings: GateSettings) -> Result<Arc<Gate>, String> {
         None => Arc::new(idempotency_kit::MemoryStore::new()),
     };
 
-    // Ledger persistence (REQ-8) is blocked on ledger-pg 0.2.3 publishing —
-    // crates.io 0.2.2 pins double-entry =0.1.1, incompatible with the gate's
-    // 0.1.2 postings (ADR-0004). Until then postings are loud but not
-    // durable; do not route paid traffic at this build.
-    tracing::warn!(
-        "ledger sink is in-memory: postings are NOT durable (ADR-0004, pending ledger-pg 0.2.3)"
-    );
-    let sink: Arc<dyn x402_gate_core::LedgerSink> = Arc::new(InMemoryLedger::new());
+    // Ledger sink: ledger-pg (REQ-8) when a pg DSN is configured; the
+    // in-memory sink otherwise, loudly — a dry-run never routes paid traffic.
+    let sink: Arc<dyn x402_gate_core::LedgerSink> = if let Some(dsn) = &secrets.pg_dsn {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(dsn)
+            .await
+            .map_err(|err| format!("ledger pool connect failed: {err}"))?;
+        ledger_pg::ensure_schema(&pool)
+            .await
+            .map_err(|err| format!("ledger schema failed: {err}"))?;
+        let ledger = ledger_pg::PgLedger::connect(pool, settings.tenant.clone())
+            .await
+            .map_err(|err| format!("ledger connect failed: {err}"))?;
+        tracing::info!(tenant = %settings.tenant, "ledger sink: ledger-pg (REQ-8)");
+        Arc::new(PgLedgerSink::new(ledger))
+    } else {
+        tracing::warn!(
+            "ledger sink is in-memory: postings are NOT durable — configure the pg-dsn key file for production"
+        );
+        Arc::new(InMemoryLedger::new())
+    };
 
     let clock: Arc<dyn x402_gate_core::Clock> = Arc::new(SystemClock);
     let limiter = Arc::new(RateLimiter::new(settings.limits, Arc::clone(&clock)));
@@ -177,15 +190,33 @@ async fn serve(settings: GateSettings) -> Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
-fn verify_chain(_settings: &GateSettings) -> Result<(), String> {
-    Err(
-        "verify-chain is blocked on ledger-pg 0.2.3 publishing (ADR-0004): \
-         crates.io ledger-pg 0.2.2 pins double-entry =0.1.1 which cannot \
-         coexist with the gate's 0.1.2 postings. Unblock: publish ledger-pg \
-         0.2.3, restore the pg sink from git history (ADR-0004), wire \
-         ledger_pg::verify_chain here."
-            .to_string(),
-    )
+async fn verify_chain(settings: &GateSettings) -> Result<(), String> {
+    let secrets = load_secrets(settings)?;
+    let Some(dsn) = secrets.pg_dsn else {
+        return Err("verify-chain requires the pg-dsn key file".to_string());
+    };
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&dsn)
+        .await
+        .map_err(|err| format!("pool connect failed: {err}"))?;
+    ledger_pg::ensure_schema(&pool)
+        .await
+        .map_err(|err| format!("ledger schema failed: {err}"))?;
+    let ledger = ledger_pg::PgLedger::connect(pool, settings.tenant.clone())
+        .await
+        .map_err(|err| format!("ledger connect failed: {err}"))?;
+    let verification = ledger_pg::verify_chain(&ledger)
+        .await
+        .map_err(|err| format!("chain walk failed: {err}"))?;
+    // T3: a silent break is worse than downtime — the Err verdict exits
+    // non-zero so the systemd timer's failure pages the fleet sys-check
+    // channel (REQ-8). The verdict itself is unit-tested against fixtures.
+    let chained = x402_gate_core::pg::chain_verdict(&verification).inspect_err(|detail| {
+        tracing::error!("{detail}");
+    })?;
+    tracing::info!(chained, "ledger chain verified");
+    Ok(())
 }
 
 fn render_report(settings: &GateSettings, week: Option<String>) -> Result<(), String> {
@@ -222,7 +253,7 @@ async fn main() {
     };
     let result = match cli.command {
         Command::Serve => serve(settings).await,
-        Command::VerifyChain => verify_chain(&settings),
+        Command::VerifyChain => verify_chain(&settings).await,
         Command::RenderReport { week } => render_report(&settings, week),
     };
     if let Err(err) = result {

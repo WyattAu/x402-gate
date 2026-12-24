@@ -35,8 +35,9 @@ services:
       - traefik
 
   # Nightly ledger hash-chain walk (REQ-8): exits non-zero on ChainBreak so
-  # the timer's failure pages the fleet sys-check channel. Wired when the
-  # ledger-pg sink lands (ADR-0004).
+  # the timer's failure pages the fleet sys-check channel. Runs as a systemd
+  # timer on services01 (deploy/x402-gate-verify-chain.timer), not a stack
+  # service — it is a one-shot job against the same settings file.
   # x402-gate-verify-chain:
   #   image: ghcr.io/wyattau/x402-gate:latest
   #   command: ["verify-chain", "--config", "/etc/x402-gate/gate.toml"]

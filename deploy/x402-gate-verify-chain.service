@@ -1,0 +1,15 @@
+# systemd unit — nightly ledger hash-chain verification (REQ-8).
+# Install on services01: /etc/systemd/system/x402-gate-verify-chain.{service,timer}
+# A non-zero exit (ChainBreak) pages via the fleet sys-check failure path.
+
+[Unit]
+Description=x402-gate nightly ledger chain verification
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Settings live with the stack; keys (pg-dsn) are read from the mounted dir.
+WorkingDirectory=/opt/stacks/x402-gate
+ExecStart=/usr/bin/docker compose --profile timer run --rm x402-gate-verify-chain
+TimeoutStartSec=600
