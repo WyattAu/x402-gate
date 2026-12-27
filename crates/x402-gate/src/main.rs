@@ -17,13 +17,9 @@ use clap::Parser;
 use clap::Subcommand;
 use x402_gate_core::ArtifactError;
 use x402_gate_core::ArtifactLoader;
-use x402_gate_core::Catalog;
-use x402_gate_core::Clock;
-use x402_gate_core::Gate;
 use x402_gate_core::GateSettings;
 use x402_gate_core::InMemoryLedger;
 use x402_gate_core::KeysDir;
-use x402_gate_core::Product;
 use x402_gate_core::RateLimiter;
 use x402_gate_core::Secrets;
 use x402_gate_core::SystemClock;
@@ -31,6 +27,7 @@ use x402_gate_core::WeeklyRecorder;
 use x402_gate_core::WeeklySettlements;
 use x402_gate_core::facilitator::Facilitator;
 use x402_gate_core::pg::PgLedgerSink;
+use x402_gate_core::{Catalog, Clock, Gate, Product, ProductId};
 
 /// The artifact loader: resolves a product's `artifact_path` under the
 /// settings' artifact root. Runs only after settle+post succeed (REQ-5).
@@ -73,6 +70,13 @@ enum Command {
         #[arg(long)]
         week: Option<String>,
     },
+    /// Write the seed catalog envelope (deployment step; refuses to
+    /// overwrite without `--force`).
+    InitCatalog {
+        /// Overwrite an existing catalog.
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 fn load_settings(path: &std::path::Path) -> Result<GateSettings, String> {
@@ -88,6 +92,48 @@ fn load_catalog(settings: &GateSettings) -> Result<Catalog, String> {
     Catalog::load(&settings.catalog_path)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| format!("catalog missing at {}", settings.catalog_path.display()))
+}
+
+/// Seed products for `init-catalog`. The feed product consumes
+/// `artifacts/needradar/public-feed.json` — published by
+/// `deploy/publish-feed.sh` from need-radar's daily run (the diarista
+/// fulfilment report is NOT sellable: promised free in sent outreach).
+fn seed_products() -> Result<Vec<Product>, String> {
+    Ok(vec![Product {
+        id: ProductId::parse("needradar.daily-feed").map_err(|e| e.to_string())?,
+        title: "WyattAu demand radar — daily ranked need feed".to_string(),
+        price_minor: 2_500_000, // $2.50 per call (USDC 6 dp)
+        artifact_path: "needradar/public-feed.json".to_string(),
+        preview: Some(
+            "Ranked real-world needs: UK public tenders, vendor tracker signals, \
+             complaint clusters. Evidence quotes verbatim from public sources."
+                .to_string(),
+        ),
+    }])
+}
+
+/// `init-catalog`: write the seed catalog envelope. Refuses to overwrite
+/// an existing catalog without `--force` (money-adjacent state is never
+/// clobbered by accident).
+fn init_catalog(settings: &GateSettings, force: bool) -> Result<(), String> {
+    let path = &settings.catalog_path;
+    if path.exists() && !force {
+        return Err(format!(
+            "catalog {} already exists; --force to overwrite",
+            path.display()
+        ));
+    }
+    let products: std::collections::BTreeMap<_, _> = seed_products()?
+        .into_iter()
+        .map(|p| (p.id.clone(), p))
+        .collect();
+    let catalog = Catalog::new(products).map_err(|e| e.to_string())?;
+    let stamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    catalog
+        .save_with_stamp(path, &stamp)
+        .map_err(|e| e.to_string())?;
+    println!("catalog written: {} (1 product)", path.display());
+    Ok(())
 }
 
 fn load_weekly(settings: &GateSettings) -> Result<WeeklySettlements, String> {
@@ -255,6 +301,7 @@ async fn main() {
         Command::Serve => serve(settings).await,
         Command::VerifyChain => verify_chain(&settings).await,
         Command::RenderReport { week } => render_report(&settings, week),
+        Command::InitCatalog { force } => init_catalog(&settings, force),
     };
     if let Err(err) = result {
         eprintln!("x402-gate: {err}");
