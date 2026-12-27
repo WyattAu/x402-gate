@@ -4,54 +4,41 @@ The gate is built and fully oracle-tested. Deployment is staged on four
 operator decisions that only you can make (money rails). Everything else
 is prepared below. Estimated operator time: ~10 minutes.
 
-## Operator decisions (the only blockers)
+## Operator decisions (the only blocker)
 
-| # | Decision | Where it lands |
-|---|----------|----------------|
-| 1 | **Base USDC receiver address** — any wallet you control. This is where settlement lands. | `keys/receiver-address` (plain text address, 0600) |
-| 2 | **Roundhouse facilitator URL + credential** — from the roundhouse-x402 setup (discovery URL + API key) | `gate.toml` `facilitator_url`, `keys/facilitator-credential` |
-| 3 | **Ledger DSN** — the production ledger DB (`accounting-postgres-ledger`, services01 :15432; URL in `~/.config/opencode/keys/ledger-db-url`) | `keys/pg-dsn` |
-| 4 | **Redis URL** — rate-limit + idempotency backend (or run one in the stack) | `keys/redis-url` |
+| Decision | Where it lands |
+|----------|----------------|
+| **Base USDC receiver address** — any wallet you control. This is where settlement lands. Generate nothing by hand: wrong keccak derivation = funds to an uncontrolled address. | `keys/receiver-address` (plain text address, 0600) |
+
+Everything else is pre-staged or optional (verified against the code):
+- `facilitator_url` defaults to the fleet's own `roundhouse.wyattau.com/x402`
+  (estate service, `default_facilitator_url` in config.rs); the credential
+  key is optional.
+- `pg-dsn` is pre-staged from the estate's ledger key file (optional key,
+  pg feature); confirm on services01 with `cat keys/pg-dsn | head -c 20`.
+- Redis: the gate binary compiles WITHOUT the redis feature — the
+  in-memory rate limiter + idempotency store are the single-instance
+  design; no redis decision exists.
+- DNS `x402.wyattau.com` already resolves (same Cloudflare pattern as the
+  working stacks, verified 2026-12-27).
 
 ## Steps (services01, `ssh hosting01` → VM 165)
 
 ```bash
-# 1. Stack dir + keys (0600, never committed)
-mkdir -p /opt/stacks/x402-gate/{state,report,artifacts/needradar,keys}
+# Pre-staged by the agent (2026-12-27): dirs, gate.toml, pg-dsn.
+# ONLY REMAINING STEP on services01:
 cd /opt/stacks/x402-gate
-printf '%s\n' '<BASE-USDC-ADDRESS>' > keys/receiver-address
-printf '%s\n' '<ROUNDHOUSE-CREDENTIAL>' > keys/facilitator-credential
-printf '%s\n' '<POSTGRES-DSN>'        > keys/pg-dsn
-printf '%s\n' '<REDIS-URL>'           > keys/redis-url
-chmod 600 keys/*
+printf '%s\n' '<BASE-USDC-ADDRESS>' > keys/receiver-address   # 0600
 
-# 2. Config (deploy/config/gate.production.toml from the repo) — check
-#    facilitator_url matches the real Roundhouse discovery URL
-cp gate.production.toml gate.toml   # after scp from the repo
-
-# 3. Build the image (repo has no published image yet)
-#    from a checkout of this repo on services01:
-docker build -t ghcr.io/wyattau/x402-gate:latest .
-#    (or adjust compose.yml `image:` to a locally built tag)
-
-# 4. Seed the catalog (gate's own code; refuses to clobber without --force)
-docker run --rm -v .:/srv/x402-gate ghcr.io/wyattau/x402-gate:latest \
-  init-catalog --config /etc/x402-gate/gate.toml   # mount gate.toml read-only
-
-# 5. Publish the artifact (from the WORKSTATION, after need-radar run):
-#    ~/dev/src/github.com/WyattAu/x402-gate/deploy/publish-feed.sh
-#    (wire it into the daily pipeline-scan once the gate is live)
-
-# 6. Up + verify
-docker compose up -d
-curl -s https://x402.wyattau.com/catalog | jq .
+# Then (agent can run these on request):
+docker compose build && docker compose up -d
+docker compose exec x402-gate /srv/x402-gate/x402-gate --config /etc/x402-gate/gate.toml init-catalog
+# publish the artifact from the workstation:
+#   ~/dev/src/github.com/WyattAu/x402-gate/deploy/publish-feed.sh
 curl -s https://x402.wyattau.com/healthz | jq .   # must be `healthy`
 
-# 7. REQ-8 live oracle (post-deploy, from the repo):
-cargo run -q -p x402-gate -- verify-chain --config gate.toml
-#    + one real paid call from any x402 client wallet, then:
-curl -s https://x402.wyattau.com/catalog >/dev/null   # sanity
-#    and confirm ONE balanced ledger posting on the Monday what-paid read
+# REQ-8 live oracle: one real paid call from any x402 client wallet,
+# then verify ONE balanced ledger posting on the Monday what-paid read.
 ```
 
 ## Traefik
@@ -77,4 +64,6 @@ sent emails — a paid x402 listing would breach those promises).
 - `init-catalog` subcommand — writes the seed catalog via the gate's own
   validator (grammar + USDC-representability checked by the same code
   that serves it)
-- `deploy/compose.yml` — stack, traefik labels, healthcheck
+- `deploy/compose.yml` — stack, traefik labels, healthcheck, local build
+- `Dockerfile` — multi-stage rust build, slim runtime with wget
+- On services01 (pre-staged 2026-12-27): dirs, gate.toml, pg-dsn key

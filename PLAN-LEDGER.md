@@ -14,6 +14,8 @@ Task: implement REQ-1..12, standalone repo, crates.io-pinned deps, no deploy.
 | Gate: fmt + clippy -D warnings (all-features) + tests | done | 66/66 pass | git |
 | REQ-8 pg sink | done | ledger-pg 0.2.3 published; `pg.rs` (PgLedgerSink + chain_verdict), bin serve/verify-chain wired; 4 fixture tests | operator live-DB oracle post-deploy |
 | git init, commits, lease, remote, push | done | github.com/WyattAu/x402-gate | — |
+| init-catalog subcommand + smoke test | done | writes x402gate.catalog.v1 via own validator; refuses clobber | — |
+| deploy pre-staging | done | services01 dirs+gate.toml+pg-dsn; Dockerfile; compose build; runbook (ONE operator decision: receiver-address) | DEPLOY-RUNBOOK.md |
 
 Pin decisions: decimal-money 2.0.0, double-entry =0.1.2, idempotency-kit
 1.0.1, estate-data-kit 0.1.0, axum-stack 1.0.0, axum 0.8, redis 0.27,

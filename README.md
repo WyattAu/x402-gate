@@ -11,6 +11,12 @@ Everything is clippy `-D warnings` clean at all features and proven by
 oracle tests — no live network, no real facilitator, no database in any
 test (the REQ-8 live-postgres oracle is the operator's post-deploy run).
 
+Deployment is pre-staged: `DEPLOY-RUNBOOK.md` carries the single
+remaining operator decision (the Base USDC receiver address) and the
+exact bring-up steps. Subcommands: `serve`, `verify-chain`,
+`render-report`, `init-catalog` (seed catalog via the gate's own
+validator).
+
 ```
 GET /catalog                  → public product list (estate.data-backed)
 GET /artifact/<product-id>    → 402 + payment requirements, or serve on settled payment

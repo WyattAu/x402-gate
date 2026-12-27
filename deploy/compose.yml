@@ -8,7 +8,8 @@
 
 services:
   x402-gate:
-    image: ghcr.io/wyattau/x402-gate:latest
+    build: { context: .., dockerfile: Dockerfile }
+    image: x402-gate:latest
     container_name: x402-gate
     restart: unless-stopped
     command: ["serve", "--config", "/etc/x402-gate/gate.toml"]

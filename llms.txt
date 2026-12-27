@@ -1,7 +1,7 @@
 # x402-gate
 
 > x402-gate: paid per-call USDC endpoints for estate S1 artifacts, settled
-> into the estate ledger.
+> into the estate ledger. Deploy pre-staged — see DEPLOY-RUNBOOK.md.
 
 Part of the WyattAu estate: T3 money-path service (settle-before-serve).
 
