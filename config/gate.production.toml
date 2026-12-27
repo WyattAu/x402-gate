@@ -12,9 +12,8 @@ artifact_root = "artifacts"
 # pg-dsn, redis-url. Missing receiver-address refuses startup.
 keys_dir = "/etc/x402-gate/keys"
 
-# Roundhouse Base mainnet facilitator (discovery URL).
-# OPERATOR: replace with the real Roundhouse discovery URL.
-facilitator_url = "https://roundhouse.example/x402"
+# Roundhouse Base mainnet facilitator (external service, no API key).
+facilitator_url = "https://x402.roundhouseai.io"
 
 # USDC (native) on Base mainnet.
 usdc_asset = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"

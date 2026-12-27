@@ -13,12 +13,8 @@ services:
     container_name: x402-gate
     restart: unless-stopped
     command: ["serve", "--config", "/etc/x402-gate/gate.toml"]
-    labels:
-      - traefik.enable=true
-      - traefik.http.routers.x402-gate.rule=Host(`x402.wyattau.com`)
-      - traefik.http.routers.x402-gate.entrypoints=websecure
-      - traefik.http.routers.x402-gate.tls.certresolver=le
-      - traefik.http.services.x402-gate.loadbalancer.server.port=8080
+    # routing: fleet traefik uses the FILE provider (/opt/stacks/proxy/dynamic.yml
+    # router x402-gate-web -> http://x402-gate:8080); labels would double-register.
     volumes:
       - ./gate.toml:/etc/x402-gate/gate.toml:ro
       - ./state:/srv/x402-gate/state
