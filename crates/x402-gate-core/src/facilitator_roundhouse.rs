@@ -198,11 +198,13 @@ impl Facilitator for RoundhouseFacilitator {
     }
 
     async fn health(&self) -> FacilitatorStatus {
+        // "Reachable" = the facilitator ANSWERS HTTP. The x402 contract is
+        // POST-only (/verify, /settle), so a bare GET legitimately gets
+        // 404/405 — live-verified against roundhouse.wyattau.com 2026-12-27
+        // (GET /x402 → 404, POST /x402/verify → 405). Only a transport
+        // failure (DNS/TCP/timeout) means unreachable.
         match self.http.get(self.endpoint.clone()).send().await {
-            Ok(response) if response.status().is_success() => FacilitatorStatus::Reachable,
-            Ok(response) => FacilitatorStatus::Unreachable {
-                detail: format!("answered HTTP {}", response.status().as_u16()),
-            },
+            Ok(_) => FacilitatorStatus::Reachable,
             Err(err) => FacilitatorStatus::Unreachable {
                 detail: err.to_string(),
             },
