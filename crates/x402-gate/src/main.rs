@@ -225,15 +225,92 @@ async fn serve(settings: GateSettings) -> Result<(), String> {
         chain: x402_gate_core::ChainStatus::Unknown,
         facilitator: x402_gate_core::FacilitatorStatus::Unknown,
     };
-    let state = x402_gate_http::AppState {
-        gate,
-        health: Arc::new(RwLock::new(snapshot)),
-    };
+    let health = Arc::new(RwLock::new(snapshot));
+    spawn_health_updater(&settings, gate.catalog().hash(), Arc::clone(&health));
+    let state = x402_gate_http::AppState { gate, health };
     let app = x402_gate_http::router(state);
     tracing::info!(addr = %settings.listen_addr, "x402-gate listening");
     axum_stack::server::serve(app, &settings.listen_addr)
         .await
         .map_err(|err| err.to_string())
+}
+
+/// Closes `inc-x402-health-never-written`: the snapshot was initialized
+/// once and never written again, so `/healthz` returned permanent 503 and
+/// the fleet watchdog restart-looped the stack (wiping the in-memory
+/// limiter each cycle). The updater rewrites the snapshot every 60s:
+/// facilitator reachability via the Roundhouse client's own `health()`
+/// probe, ledger chain via a real pg walk when the pg-dsn key exists.
+/// A dry-run (no pg-dsn) stays Unknown → non-green: it never fakes green,
+/// by the same rule that keeps dry-runs off paid traffic.
+fn spawn_health_updater(
+    settings: &GateSettings,
+    catalog_hash: String,
+    health: Arc<RwLock<x402_gate_core::HealthSnapshot>>,
+) {
+    let secrets = load_secrets(settings);
+    let (credential, pg_dsn) = match secrets {
+        Ok(s) => (s.facilitator_credential, s.pg_dsn),
+        Err(_) => (None, None),
+    };
+    let facilitator_url = settings.facilitator_url.clone();
+    let tenant = settings.tenant.clone();
+    tokio::spawn(async move {
+        let facilitator: Option<Arc<dyn Facilitator>> =
+            x402_gate_core::facilitator_roundhouse::RoundhouseFacilitator::new(
+                facilitator_url,
+                credential,
+            )
+            .map(|f| Arc::new(f) as Arc<dyn Facilitator>)
+            .map_err(|err| tracing::warn!("facilitator health client init failed: {err}"))
+            .ok();
+        loop {
+            let facilitator = match &facilitator {
+                Some(f) => f.health().await,
+                None => x402_gate_core::FacilitatorStatus::Unreachable {
+                    detail: "facilitator client init failed".to_string(),
+                },
+            };
+            let chain = match &pg_dsn {
+                Some(dsn) => chain_status(dsn, &tenant)
+                    .await
+                    .unwrap_or_else(|detail| x402_gate_core::ChainStatus::Broken { detail }),
+                None => x402_gate_core::ChainStatus::Unknown,
+            };
+            let snap = x402_gate_core::HealthSnapshot {
+                catalog_hash: catalog_hash.clone(),
+                chain,
+                facilitator,
+            };
+            if let Ok(mut guard) = health.write() {
+                *guard = snap;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
+}
+
+/// Walks the live ledger chain and renders the verdict as a health status.
+async fn chain_status(dsn: &str, tenant: &str) -> Result<x402_gate_core::ChainStatus, String> {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect(dsn)
+        .await
+        .map_err(|err| format!("pool connect failed: {err}"))?;
+    ledger_pg::ensure_schema(&pool)
+        .await
+        .map_err(|err| format!("ledger schema failed: {err}"))?;
+    let ledger = ledger_pg::PgLedger::connect(pool, tenant.to_string())
+        .await
+        .map_err(|err| format!("ledger connect failed: {err}"))?;
+    let verification = ledger_pg::verify_chain(&ledger)
+        .await
+        .map_err(|err| format!("chain walk failed: {err}"))?;
+    let chained = x402_gate_core::pg::chain_verdict(&verification)?;
+    Ok(x402_gate_core::ChainStatus::Verified {
+        chained,
+        checked_at: chrono::Utc::now().to_rfc3339(),
+    })
 }
 
 async fn verify_chain(settings: &GateSettings) -> Result<(), String> {
