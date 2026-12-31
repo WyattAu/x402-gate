@@ -1,6 +1,6 @@
 //! Shared test wiring for the gate's HTTP oracle tests: a Gate over mocks,
 //! no network anywhere (`REQ-2`/`REQ-10` run the `MockFacilitator` only).
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 use std::sync::RwLock;
@@ -83,6 +83,11 @@ pub async fn gate(facilitator: Arc<dyn Facilitator>) -> Arc<Gate> {
 
 /// A router wired for one test request.
 pub fn app(gate: Arc<Gate>) -> axum::Router {
+    app_with_digest(gate, None)
+}
+
+/// A router whose digest file points at `digest` (None = not published).
+pub fn app_with_digest(gate: Arc<Gate>, digest: Option<&std::path::Path>) -> axum::Router {
     x402_gate_http::router(AppState {
         gate,
         health: Arc::new(RwLock::new(HealthSnapshot {
@@ -90,6 +95,10 @@ pub fn app(gate: Arc<Gate>) -> axum::Router {
             chain: x402_gate_core::ChainStatus::Unknown,
             facilitator: x402_gate_core::FacilitatorStatus::Unknown,
         })),
+        digest_path: digest.map_or_else(
+            || std::path::PathBuf::from("/nonexistent/digest.html"),
+            std::path::Path::to_path_buf,
+        ),
     })
 }
 

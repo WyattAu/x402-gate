@@ -37,6 +37,9 @@ pub struct AppState {
     pub gate: Arc<Gate>,
     /// The last health snapshot, updated by the binary's probes.
     pub health: Arc<std::sync::RwLock<HealthSnapshot>>,
+    /// Path to the public digest page (read from disk per request; 404
+    /// when the operator has not published one yet).
+    pub digest_path: std::path::PathBuf,
 }
 
 /// Build the gate's router.
@@ -45,6 +48,7 @@ pub fn router(state: AppState) -> Router {
         .route("/catalog", get(catalog))
         .route("/artifact/{product_id}", get(artifact))
         .route("/healthz", get(healthz))
+        .route("/digest", get(digest))
         .with_state(state)
 }
 
@@ -143,4 +147,18 @@ pub fn respond(outcome: GateOutcome) -> Response {
 #[must_use]
 pub fn receipt_header_name() -> &'static str {
     X_PAYMENT_RESPONSE_HEADER
+}
+
+/// Public human-readable digest page (the HTML twin of the paid feed).
+/// 200 with the file bytes, 404 when the operator has not published one.
+async fn digest(State(state): State<AppState>) -> Response {
+    match tokio::fs::read(&state.digest_path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "no digest published").into_response(),
+    }
 }

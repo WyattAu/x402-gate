@@ -17,5 +17,7 @@ fi
 
 ssh -i "$DEST_KEY" "$DEST_HOST" "mkdir -p $DEST_DIR"
 scp -q -i "$DEST_KEY" "$FEED" "$DEST_HOST:$DEST_DIR/public-feed.json.new"
-ssh -i "$DEST_KEY" "$DEST_HOST" "mv $DEST_DIR/public-feed.json.new $DEST_DIR/public-feed.json"
-echo "publish-feed: $(python3 -c "import json;d=json.load(open('$FEED'));print(d['data']['count'])") items published"
+DIGEST="$REPO/state/digest.html"
+scp -q -i "$DEST_KEY" "$DIGEST" "$DEST_HOST:$DEST_DIR/digest.html.new" 2>/dev/null || true
+ssh -i "$DEST_KEY" "$DEST_HOST" "mv $DEST_DIR/public-feed.json.new $DEST_DIR/public-feed.json; [ -f $DEST_DIR/digest.html.new ] && mv $DEST_DIR/digest.html.new $DEST_DIR/digest.html; true"
+echo "publish-feed: $(python3 -c "import json;d=json.load(open('$FEED'));print(d['data']['count'])") items published (+ digest.html)"

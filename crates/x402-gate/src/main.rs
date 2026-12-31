@@ -99,17 +99,33 @@ fn load_catalog(settings: &GateSettings) -> Result<Catalog, String> {
 /// `deploy/publish-feed.sh` from need-radar's daily run (the diarista
 /// fulfilment report is NOT sellable: promised free in sent outreach).
 fn seed_products() -> Result<Vec<Product>, String> {
-    Ok(vec![Product {
-        id: ProductId::parse("needradar.daily-feed").map_err(|e| e.to_string())?,
-        title: "WyattAu demand radar — daily ranked need feed".to_string(),
-        price_minor: 2_500_000, // $2.50 per call (USDC 6 dp)
-        artifact_path: "needradar/public-feed.json".to_string(),
-        preview: Some(
-            "Ranked real-world needs: UK public tenders, vendor tracker signals, \
-             complaint clusters. Evidence quotes verbatim from public sources."
-                .to_string(),
-        ),
-    }])
+    Ok(vec![
+        Product {
+            id: ProductId::parse("needradar.daily-feed").map_err(|e| e.to_string())?,
+            title: "WyattAu demand radar — daily ranked need feed".to_string(),
+            price_minor: 2_500_000, // $2.50 per call (USDC 6 dp)
+            artifact_path: "needradar/public-feed.json".to_string(),
+            preview: Some(
+                "Ranked real-world needs: UK public tenders, vendor tracker signals, \
+                 complaint clusters. Evidence quotes verbatim from public sources."
+                    .to_string(),
+            ),
+        },
+        // The same feed aimed at its natural second buyer: staffing firms
+        // recruiting embedded/robotics engineers pay per-lead prices for
+        // verbatim hiring signals refreshed daily.
+        Product {
+            id: ProductId::parse("needradar.embedded-hiring").map_err(|e| e.to_string())?,
+            title: "Embedded & robotics hiring signals — daily digest".to_string(),
+            price_minor: 7_500_000, // $7.50 per call (USDC 6 dp)
+            artifact_path: "needradar/public-feed.json".to_string(),
+            preview: Some(
+                "Companies actively hiring embedded/robotics engineers (UK, EU, US) \
+                 with verbatim posting evidence — refreshed daily."
+                    .to_string(),
+            ),
+        },
+    ])
 }
 
 /// `init-catalog`: write the seed catalog envelope. Refuses to overwrite
@@ -227,7 +243,12 @@ async fn serve(settings: GateSettings) -> Result<(), String> {
     };
     let health = Arc::new(RwLock::new(snapshot));
     spawn_health_updater(&settings, gate.catalog().hash(), Arc::clone(&health));
-    let state = x402_gate_http::AppState { gate, health };
+    let digest_path = settings.artifact_root.join("needradar/digest.html");
+    let state = x402_gate_http::AppState {
+        gate,
+        health,
+        digest_path,
+    };
     let app = x402_gate_http::router(state);
     tracing::info!(addr = %settings.listen_addr, "x402-gate listening");
     axum_stack::server::serve(app, &settings.listen_addr)
