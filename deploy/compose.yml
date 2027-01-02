@@ -12,7 +12,7 @@ services:
     image: x402-gate:latest
     container_name: x402-gate
     restart: unless-stopped
-    command: ["serve", "--config", "/etc/x402-gate/gate.toml"]
+    command: ["--config", "/etc/x402-gate/gate.toml", "serve"]
     # routing: fleet traefik uses the FILE provider (/opt/stacks/proxy/dynamic.yml
     # router x402-gate-web -> http://x402-gate:8080); labels would double-register.
     volumes:

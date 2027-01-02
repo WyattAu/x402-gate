@@ -18,6 +18,7 @@ use crate::clock::Clock;
 
 /// The limit configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RateLimits {
     /// Paid calls per buyer per minute (token bucket refills each minute).
     #[serde(default = "default_per_minute")]

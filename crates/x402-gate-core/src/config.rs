@@ -234,6 +234,7 @@ impl Secrets {
 /// The gate's settings file (TOML); secrets are referenced by key-file
 /// name, never inlined.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GateSettings {
     /// Listen address for the HTTP server.
     #[serde(default = "default_listen")]
@@ -480,5 +481,38 @@ per_day = 100
         assert_eq!(settings.limits.per_minute, 10);
         assert_eq!(settings.limits.per_day, 100);
         assert_eq!(settings.listen_addr, "0.0.0.0:8080");
+    }
+
+    #[test]
+    fn misplaced_facilitator_url_under_limits_is_rejected() {
+        // 2027-01-02: a production gate.toml carried facilitator_url inside
+        // [limits]; serde silently ignored it and the gate ran against the
+        // placeholder default. Unknown keys now fail loudly.
+        let body = r#"
+catalog_path = "state/catalog.json"
+state_dir = "state"
+report_dir = "report"
+artifact_root = "artifacts"
+
+[limits]
+per_minute = 30
+per_day = 500
+facilitator_url = "https://x402.roundhouseai.io"
+"#;
+        let err = toml::from_str::<GateSettings>(body).expect_err("must reject");
+        assert!(err.to_string().contains("facilitator_url"), "{err}");
+    }
+
+    #[test]
+    fn unknown_top_level_key_is_rejected() {
+        let body = r#"
+catalog_path = "state/catalog.json"
+state_dir = "state"
+report_dir = "report"
+artifact_root = "artifacts"
+facilatator_url = "typo"
+"#;
+        let err = toml::from_str::<GateSettings>(body).expect_err("must reject");
+        assert!(err.to_string().contains("facilatator_url"), "{err}");
     }
 }
